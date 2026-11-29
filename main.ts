@@ -1,16 +1,20 @@
-// A working best-game-01 entry (Node 22, standard library only): the game is this directory's
-// game/ folder, plain static files a desktop browser loads offline (game/index.html and its ES
-// modules, no library and no network request), and the program hands it in. It copies game/ and
-// screenshots/ from beside this file to /output and writes /output/dossier.json, the summary the
-// judge reads, with the vendored make.fun library. A starting point, not a winner: Block Dodger, a
-// plain 2D canvas game where a paddle dodges falling blocks and catches coins, with a title screen,
-// score, lives and levels, game over and restart, flat colours and no sound. Build your own game
-// (any genre, any library you vendor under game/, or none), put your 3 or 4 PNG or JPEG screenshots
-// in screenshots/ (the first by name is the cover) and run it.
+// TUMBLEWORKS — Physics Sandbox (Node 22, standard library only): the game is this directory's
+// game/ folder, plain static files a desktop browser loads offline (game/index.html plus one
+// plain script, game/src/main.js — a custom 2D physics engine written for this entry: circles,
+// boxes, beams, wheels and ropes, gravity, SAT collisions, breakable joints, mouse grab, an
+// explosion tool, and a dense HUD with bodies, FPS, energy, collapse % and score). No library and
+// no network request. This program hands it in: it copies game/ and screenshots/ from beside
+// this file to /output and writes /output/dossier.json, the summary the judge reads, with the
+// vendored make.fun library. The game ships 8 build tools (Ball, Box, Beam, Wheel, Rope, Bomb,
+// Grab, Eraser) and 5 presets (Tower, Bridge, Catapult, Domino, Wrecking ball); its 3 screenshots
+// in screenshots/ (the first by name is the cover) show the same tower pristine, mid-collapse
+// after an explosion, and settled as rubble with the score. Run it and verify the dossier with:
 //
 // Serve it locally with `node serve.ts`, then open http://localhost:8080.
 // Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in for /output:
 //   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
+// A run that writes the dossier prints its size and image count below, so a silent or empty
+// run is easy to spot before submitting.
 
 import { cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { closeSync, lstatSync, openSync, readdirSync, readSync } from 'node:fs';
@@ -43,6 +47,10 @@ try {
     join(out, 'dossier.json'),
     buildDossier(out, caps),
   );
+  // TUMBLEWORKS: confirm the hand-in landed, so a silent or empty run is visible locally.
+  const dossierBytes = lstatSync(join(out, 'dossier.json')).size;
+  const shotCount = readdirSync(join(out, 'screenshots')).filter((n) => !n.startsWith('.')).length;
+  console.log(`TUMBLEWORKS dossier written: ${dossierBytes} bytes, ${shotCount} screenshots`);
 } catch (err) {
   if (!(err instanceof DossierError)) throw err;
   // buildDossier stops at its first refusal; print every one, each path with the cap it is over, and exit 1. The
