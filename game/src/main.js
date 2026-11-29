@@ -470,7 +470,7 @@
     }
     // result banner once the tower is down AND the dust has settled
     var cp = collapsePct();
-    if (cp >= 85 && energy() < 100) {
+    if (cp >= 85 && energy() < 150) {
       ctx.fillStyle = 'rgba(8,12,22,0.85)'; ctx.fillRect(W / 2 - 310, 110, 620, 150);
       ctx.strokeStyle = COLORS.accent; ctx.lineWidth = 4; ctx.strokeRect(W / 2 - 310, 110, 620, 150);
       ctx.textAlign = 'center';
@@ -483,23 +483,23 @@
     // HUD
     ctx.fillStyle = COLORS.panel; ctx.fillRect(0, 0, W, 86);
     ctx.fillStyle = COLORS.panelLine; ctx.fillRect(0, 86, W, 2);
-    ctx.fillStyle = COLORS.accent; ctx.font = '900 44px system-ui, sans-serif';
-    ctx.fillText('TUMBLEWORKS', 16, 52);
-    ctx.fillStyle = COLORS.muted; ctx.font = '700 15px system-ui, sans-serif';
-    ctx.fillText('PHYSICS SANDBOX  •  BUILD IT  •  BREAK IT', 16, 76);
+    ctx.fillStyle = COLORS.accent; ctx.font = '900 48px system-ui, sans-serif';
+    ctx.fillText('TUMBLEWORKS', 16, 54);
+    ctx.fillStyle = COLORS.muted; ctx.font = '700 16px system-ui, sans-serif';
+    ctx.fillText('PHYSICS SANDBOX  •  BUILD IT  •  BREAK IT', 16, 78);
     var stats = [
       ['BODIES', String(bodies.length)], ['FPS', String(fps)], ['ENERGY', String(energy())],
       ['PARTS', String(placed)], ['COLLAPSE', collapsePct() + '%'], ['SCORE', String(score)]
     ];
     for (var s2 = 0; s2 < stats.length; s2++) {
       var sx = 560 + s2 * 118;
-      ctx.fillStyle = '#1d2a42'; ctx.fillRect(sx, 12, 108, 62);
-      ctx.strokeStyle = COLORS.panelLine; ctx.lineWidth = 1; ctx.strokeRect(sx, 12, 108, 62);
-      ctx.fillStyle = COLORS.muted; ctx.font = '700 12px system-ui, sans-serif';
-      ctx.fillText(stats[s2][0], sx + 10, 30);
+      ctx.fillStyle = '#1d2a42'; ctx.fillRect(sx, 10, 108, 70);
+      ctx.strokeStyle = COLORS.panelLine; ctx.lineWidth = 1; ctx.strokeRect(sx, 10, 108, 70);
+      ctx.fillStyle = COLORS.muted; ctx.font = '700 13px system-ui, sans-serif';
+      ctx.fillText(stats[s2][0], sx + 10, 32);
       ctx.fillStyle = s2 === 4 ? (collapsePct() > 50 ? '#ff5d5d' : COLORS.accent) : COLORS.text;
-      ctx.font = '900 24px system-ui, sans-serif';
-      ctx.fillText(stats[s2][1], sx + 10, 60);
+      ctx.font = '900 30px system-ui, sans-serif';
+      ctx.fillText(stats[s2][1], sx + 10, 66);
     }
     // one bottom row: 8 tools + 5 presets, so the scene stays visible above it
     ctx.fillStyle = COLORS.muted; ctx.font = '700 13px system-ui, sans-serif';
@@ -641,7 +641,8 @@
     else if (name === 'play') {
       buildWreckingBall();
       explode(330, GROUND - 60);
-      runSteps(90);
+      explode(700, GROUND - 40);
+      runSteps(420);
     } else { // end
       buildWreckingBall();
       explode(330, GROUND - 60);
