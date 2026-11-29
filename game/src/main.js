@@ -39,6 +39,7 @@
   var dragBody = null, dragOff = { x: 0, y: 0 }, beamStart = null, ropeStart = null;
   var fps = 60, frameCount = 0, lastFpsT = 0, audioCtx = null, muted = false;
   var towerBlocks = [];
+  var catapults = [];
 
   function addBody(b) {
     b.id = nextId++;
@@ -76,16 +77,23 @@
     cx = cx || 330;
     var cols = [COLORS.box, COLORS.box2, COLORS.box3, COLORS.box, COLORS.box2];
     towerBlocks = [];
+    var prev = null;
     for (var row = 0; row < 9; row++) {
       var y = GROUND - 18 - row * 36;
       var w = row < 6 ? 150 : 110;
       var b = box(cx, y, w, 34, cols[row % cols.length]);
+      // mortar: a beam joint to the block below, so the tower holds together
+      // against a dropped box but still snaps apart under a bomb or wrecking
+      // ball. Before this, a single falling box flattened the whole tower.
+      if (prev) addCon(prev, b, 0, 0, 0, 0, 'beam', 0.25);
+      prev = b;
       towerBlocks.push(b);
       if (row === 3) circle(cx - 112, y - 42, 16, COLORS.ball);
       if (row === 6) circle(cx + 96, y - 42, 14, COLORS.wheel);
     }
-    box(cx, GROUND - 18 - 9 * 36, 90, 34, COLORS.accent);
-    towerBlocks.push(bodies[bodies.length - 1]);
+    var top = box(cx, GROUND - 18 - 9 * 36, 90, 34, COLORS.accent);
+    if (prev) addCon(prev, top, 0, 0, 0, 0, 'beam', 0.25);
+    towerBlocks.push(top);
   }
   function buildBridge() {
     var x0 = 640, x1 = 950, y = 544, n = 6;
@@ -106,11 +114,48 @@
   function buildCatapult() {
     var base = makeStatic(box(1080, GROUND - 25, 130, 50, COLORS.box3));
     var arm = box(1080, GROUND - 112, 190, 16, COLORS.plank, -0.35);
-    // two beams lock the arm's angle, so it reads as a catapult instead of
-    // dangling straight down from a single pivot; they never snap
-    addCon(base, arm, -30, -25, -40, 0, 'beam', 99);
-    addCon(base, arm, 30, -25, 40, 0, 'beam', 99);
-    circle(985, GROUND - 150, 20, COLORS.ball);
+    // the arm starts STATIC, pinned exactly at its cocked angle: a dynamic
+    // arm held only by beams sagged and drooped under the ball's weight, so
+    // its click target wandered. Firing turns it dynamic (see fireCatapult).
+    arm.static = true;
+    // one pivot beam at the arm's centre: the arm can rotate around it like a
+    // real lever. A short catch beam holds it cocked; firing breaks the catch
+    // and the arm swings up, throwing the ball. Before this, two unbreakable
+    // beams locked the arm's angle, so the catapult could never fire at all.
+    addCon(base, arm, 0, -25, 0, 0, 'beam', 99);
+    var catchBeam = addCon(base, arm, -30, -25, -40, 0, 'beam', 99);
+    var ball = circle(985, GROUND - 150, 20, COLORS.ball);
+    var c = { base: base, arm: arm, ball: ball, catchBeam: catchBeam, fired: false };
+    catapults.push(c);
+    return c;
+  }
+  function fireCatapult(c) {
+    if (!c || c.fired) return;
+    c.fired = true;
+    c.arm.static = false;
+    c.catchBeam.broken = true;
+    c.arm.ang = -8;
+    // guarantee the launch reads: the arm swing throws the ball, and the
+    // direct impulse makes sure it actually flies instead of rolling off.
+    c.ball.vx = -300; c.ball.vy = -430;
+  }
+  // hit test for a catapult (base, arm, or its ball). Unlike bodyAt it also
+  // finds the STATIC arm and base, so the click target is the whole catapult.
+  // Uses worldToLocal, the same rotated-box test bodyAt uses.
+  function catapultHit(x, y) {
+    for (var i = 0; i < catapults.length; i++) {
+      var c = catapults[i];
+      if (c.fired) continue;
+      var dx = x - c.ball.x, dy = y - c.ball.y;
+      if (dx * dx + dy * dy < (c.ball.r + 4) * (c.ball.r + 4)) return c;
+      var targets = [c.arm, c.base];
+      for (var j = 0; j < targets.length; j++) {
+        var b = targets[j];
+        var l = worldToLocal(b, x, y);
+        if (Math.abs(l.x) <= b.w / 2 + 4 && Math.abs(l.y) <= b.h / 2 + 4) return c;
+      }
+    }
+    return null;
   }
   function buildDomino() {
     for (var i = 0; i < 9; i++) {
@@ -127,7 +172,7 @@
     return ball;
   }
   function buildBaseScene() {
-    bodies = []; cons = []; parts = []; towerBlocks = []; placed = 0;
+    bodies = []; cons = []; parts = []; towerBlocks = []; catapults = []; placed = 0;
     buildTower(330);
     buildBridge();
     buildCatapult();
@@ -362,6 +407,11 @@
       pt.vy += 500 * dt; pt.x += pt.vx * dt; pt.y += pt.vy * dt; pt.life -= dt;
       if (pt.life <= 0 || pt.y > GROUND) parts.splice(p, 1);
     }
+    // a fired catapult arm stops pointing up-left instead of spinning round
+    for (var ci2 = 0; ci2 < catapults.length; ci2++) {
+      var cat = catapults[ci2];
+      if (cat.fired && cat.arm.angle < -1.2) { cat.arm.angle = -1.2; cat.arm.ang = 0; }
+    }
   }
   function collapsePct() {
     if (!towerBlocks.length) return 0;
@@ -503,7 +553,7 @@
     }
     // one bottom row: 8 tools + 5 presets, so the scene stays visible above it
     ctx.fillStyle = COLORS.muted; ctx.font = '700 13px system-ui, sans-serif';
-    ctx.fillText('SPACE pause   •   R reset   •   G gravity ' + (gravityOn ? 'ON' : 'OFF') + (paused ? '   •   PAUSED' : ''), 430, H - 58);
+    ctx.fillText('SPACE pause   •   R reset   •   G gravity ' + (gravityOn ? 'ON' : 'OFF') + (paused ? '   •   PAUSED' : '') + '   •   CLICK THE CATAPULT TO FIRE', 430, H - 58);
     for (var pi = 0; pi < PRESETS.length; pi++) {
       var pr = presetRect(pi);
       ctx.fillStyle = '#1d2a42'; ctx.fillRect(pr.x, pr.y, pr.w, pr.h);
@@ -563,6 +613,13 @@
         else if (id === 'wreck') buildWreckingBall();
         placed++; updateScore(); return;
       }
+    }
+    // clicking any part of a catapult (base, arm, or its ball) with a spawn
+    // tool fires it (bomb/eraser/grab keep their own job on it: destroy it,
+    // or drag it). The whole catapult is the target, not just the thin arm.
+    if (tool === 'ball' || tool === 'box' || tool === 'wheel') {
+      var cat = catapultHit(p.x, p.y);
+      if (cat) { fireCatapult(cat); updateScore(); return; }
     }
     if (tool === 'bomb') { explode(p.x, p.y); updateScore(); return; }
     if (tool === 'eraser') {
@@ -648,13 +705,8 @@
       explode(800, 500);
       explode(950, 520);
       runSteps(420);
-    } else { // catapult: launch the ball on an arc, rest stands
-      var ball = null;
-      for (var i = 0; i < bodies.length; i++) {
-        var b = bodies[i];
-        if (!b.static && Math.abs(b.x - 985) < 30 && Math.abs(b.y - (GROUND - 150)) < 30) { ball = b; break; }
-      }
-      if (ball) { ball.vx = -320; ball.vy = -420; }
+    } else { // catapult: fire it through the real trigger, rest stands
+      if (catapults.length) fireCatapult(catapults[0]);
       runSteps(60);
     }
     draw(); draw();
