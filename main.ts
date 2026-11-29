@@ -6,9 +6,10 @@
 // no network request. This program hands it in: it copies game/ and screenshots/ from beside
 // this file to /output and writes /output/dossier.json, the summary the judge reads, with the
 // vendored make.fun library. The game ships 8 build tools (Ball, Box, Beam, Wheel, Rope, Bomb,
-// Grab, Eraser) and 5 presets (Tower, Bridge, Catapult, Domino, Wrecking ball); its 3 screenshots
-// in screenshots/ (the first by name is the cover) show the same tower pristine, mid-collapse
-// after an explosion, and settled as rubble with the score. Run it and verify the dossier with:
+// Grab, Eraser) and 5 presets (Tower, Bridge, Catapult, Domino, Wrecking ball); its 4 screenshots
+// in screenshots/ (the first by name is the cover) show the tower pristine, mid-collapse
+// after an explosion, the bridge collapsing while the tower stands, and the catapult
+// flinging its ball. Run it and verify the dossier with:
 //
 // Serve it locally with `node serve.ts`, then open http://localhost:8080.
 // Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in for /output:

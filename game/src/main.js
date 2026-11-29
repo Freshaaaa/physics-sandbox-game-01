@@ -643,11 +643,19 @@
       explode(330, GROUND - 60);
       explode(700, GROUND - 40);
       runSteps(420);
-    } else { // end
-      buildWreckingBall();
-      explode(330, GROUND - 60);
-      explode(700, GROUND - 40);
-      runSteps(600);
+    } else if (name === 'end') {
+      // bridge collapse: tower stays up, bridge deck falls (distinct from play)
+      explode(800, 500);
+      explode(950, 520);
+      runSteps(420);
+    } else { // catapult: launch the ball on an arc, rest stands
+      var ball = null;
+      for (var i = 0; i < bodies.length; i++) {
+        var b = bodies[i];
+        if (!b.static && Math.abs(b.x - 985) < 30 && Math.abs(b.y - (GROUND - 150)) < 30) { ball = b; break; }
+      }
+      if (ball) { ball.vx = -320; ball.vy = -420; }
+      runSteps(60);
     }
     draw(); draw();
     window.__shotReady = true;
