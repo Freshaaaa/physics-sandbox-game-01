@@ -40,6 +40,10 @@
   var fps = 60, frameCount = 0, lastFpsT = 0, audioCtx = null, muted = false;
   var towerBlocks = [];
   var catapults = [];
+  var bridgePlanks = [];
+  var dominoes = [];
+  var undoStack = [];
+  var bonus = 0, demolitionAwarded = false;
 
   function addBody(b) {
     b.id = nextId++;
@@ -98,10 +102,12 @@
   function buildBridge() {
     var x0 = 640, x1 = 950, y = 544, n = 6;
     var prev = null, first = null;
+    bridgePlanks = [];
     var pillarL = makeStatic(box(x0 - 30, GROUND - 60, 60, 120, COLORS.groundTop));
     var pillarR = makeStatic(box(x1 + 30, GROUND - 60, 60, 120, COLORS.groundTop));
     for (var i = 0; i < n; i++) {
       var p = box(x0 + (i + 0.5) * (x1 - x0) / n, y, (x1 - x0) / n - 2, 16, COLORS.plank);
+      bridgePlanks.push(p);
       if (!first) first = p;
       if (prev) addCon(prev, p, 0, 0, 0, 0, 'beam');
       prev = p;
@@ -158,8 +164,9 @@
     return null;
   }
   function buildDomino() {
+    dominoes = [];
     for (var i = 0; i < 9; i++) {
-      box(700 + i * 34, GROUND - 32, 14, 64, i % 2 ? COLORS.box2 : COLORS.box, (i % 3) * 0.04);
+      dominoes.push(box(700 + i * 34, GROUND - 32, 14, 64, i % 2 ? COLORS.box2 : COLORS.box, (i % 3) * 0.04));
     }
   }
   function buildWreckingBall() {
@@ -172,7 +179,7 @@
     return ball;
   }
   function buildBaseScene() {
-    bodies = []; cons = []; parts = []; towerBlocks = []; catapults = []; placed = 0;
+    bodies = []; cons = []; parts = []; towerBlocks = []; catapults = []; bridgePlanks = []; dominoes = []; undoStack = []; placed = 0; bonus = 0; demolitionAwarded = false;
     buildTower(330);
     buildBridge();
     buildCatapult();
@@ -395,12 +402,14 @@
       }
       confine();
     }
-    // mouse drag spring
+    // mouse drag: the grabbed body's velocity is SET (not added to) toward
+    // the mouse, so it tracks tightly without building up fling speed. A
+    // spring that adds force (the old 12/0.86, then 30/0.80) either lagged
+    // or hurled the body on release; this one follows and stops dead.
     if (dragBody && !dragBody.static) {
       var tx = mouse.x + dragOff.x, ty = mouse.y + dragOff.y;
-      dragBody.vx += (tx - dragBody.x) * 12 * dt * 10;
-      dragBody.vy += (ty - dragBody.y) * 12 * dt * 10;
-      dragBody.vx *= 0.86; dragBody.vy *= 0.86;
+      dragBody.vx = (tx - dragBody.x) * 10;
+      dragBody.vy = (ty - dragBody.y) * 10;
     }
     for (var p = parts.length - 1; p >= 0; p--) {
       var pt = parts[p];
@@ -414,14 +423,30 @@
     }
   }
   function collapsePct() {
-    if (!towerBlocks.length) return 0;
+    return downPct(towerBlocks, 55, 0.6);
+  }
+  // share of a structure's pieces knocked out of place (moved or rotated):
+  // the tower, the bridge deck and the domino row all use the same test.
+  // Once a piece counts as down it stays down (latched): light pieces can
+  // otherwise land back near their start and un-count themselves, which
+  // made TOTAL DEMOLITION flicker off after the dust settled.
+  function downPct(list, moveThresh, rotThresh) {
+    if (!list.length) return 0;
     var fallen = 0;
-    for (var i = 0; i < towerBlocks.length; i++) {
-      var b = towerBlocks[i];
-      var moved = Math.hypot(b.x - b.sx, b.y - b.sy);
-      if (moved > 55 || Math.abs(b.angle - b.sa) > 0.6) fallen++;
+    for (var i = 0; i < list.length; i++) {
+      var b = list[i];
+      if (!b.down) {
+        var moved = Math.hypot(b.x - b.sx, b.y - b.sy);
+        if (moved > moveThresh || Math.abs(b.angle - b.sa) > rotThresh) b.down = true;
+      }
+      if (b.down) fallen++;
     }
-    return Math.round(100 * fallen / towerBlocks.length);
+    return Math.round(100 * fallen / list.length);
+  }
+  // the game's goal: tower AND bridge AND dominoes all down. TOWER DOWN
+  // alone is a banner; this is the win that ends a round.
+  function totalDemolition() {
+    return collapsePct() >= 85 && downPct(bridgePlanks, 55, 0.6) >= 70 && downPct(dominoes, 40, 0.6) >= 70;
   }
   function energy() {
     var e = 0;
@@ -432,7 +457,9 @@
     return Math.round(e / 1000);
   }
   function updateScore() {
-    score = placed * 10 + collapsePct() * 5 + booms * 25 + snaps * 15;
+    // TOTAL DEMOLITION pays +500 once, the first time it is reached.
+    if (!demolitionAwarded && totalDemolition()) { demolitionAwarded = true; bonus += 500; }
+    score = placed * 10 + collapsePct() * 5 + booms * 25 + snaps * 15 + bonus;
   }
 
   // ---- render ----
@@ -518,9 +545,19 @@
       ctx.strokeStyle = '#ffd23f'; ctx.lineWidth = 3; ctx.setLineDash([8, 6]);
       ctx.beginPath(); ctx.moveTo(s.x, s.y); ctx.lineTo(mouse.x, mouse.y); ctx.stroke(); ctx.setLineDash([]);
     }
-    // result banner once the tower is down AND the dust has settled
+    // result banners once the dust has settled: TOTAL DEMOLITION (tower +
+    // bridge + dominoes all down) outranks TOWER DOWN alone.
     var cp = collapsePct();
-    if (cp >= 85 && energy() < 150) {
+    if (totalDemolition() && energy() < 150) {
+      ctx.fillStyle = 'rgba(8,12,22,0.88)'; ctx.fillRect(W / 2 - 340, 100, 680, 170);
+      ctx.strokeStyle = COLORS.accent; ctx.lineWidth = 4; ctx.strokeRect(W / 2 - 340, 100, 680, 170);
+      ctx.textAlign = 'center';
+      ctx.fillStyle = COLORS.accent; ctx.font = '900 54px system-ui, sans-serif';
+      ctx.fillText('TOTAL DEMOLITION!', W / 2, 180);
+      ctx.fillStyle = COLORS.text; ctx.font = '800 24px system-ui, sans-serif';
+      ctx.fillText('TOWER + BRIDGE + DOMINO   •   SCORE ' + score + '  (+500)', W / 2, 228);
+      ctx.textAlign = 'left';
+    } else if (cp >= 85 && energy() < 150) {
       ctx.fillStyle = 'rgba(8,12,22,0.85)'; ctx.fillRect(W / 2 - 310, 110, 620, 150);
       ctx.strokeStyle = COLORS.accent; ctx.lineWidth = 4; ctx.strokeRect(W / 2 - 310, 110, 620, 150);
       ctx.textAlign = 'center';
@@ -536,10 +573,10 @@
     ctx.fillStyle = COLORS.accent; ctx.font = '900 48px system-ui, sans-serif';
     ctx.fillText('TUMBLEWORKS', 16, 54);
     ctx.fillStyle = COLORS.muted; ctx.font = '700 16px system-ui, sans-serif';
-    ctx.fillText('PHYSICS SANDBOX  •  BUILD IT  •  BREAK IT', 16, 78);
+    ctx.fillText('GOAL: TOTAL DEMOLITION — tower + bridge + domino', 16, 78);
     var stats = [
       ['BODIES', String(bodies.length)], ['FPS', String(fps)], ['ENERGY', String(energy())],
-      ['PARTS', String(placed)], ['COLLAPSE', collapsePct() + '%'], ['SCORE', String(score)]
+      ['PLACED', String(placed)], ['COLLAPSE', collapsePct() + '%'], ['SCORE', String(score)]
     ];
     for (var s2 = 0; s2 < stats.length; s2++) {
       var sx = 560 + s2 * 118;
@@ -551,9 +588,12 @@
       ctx.font = '900 30px system-ui, sans-serif';
       ctx.fillText(stats[s2][1], sx + 10, 66);
     }
-    // one bottom row: 8 tools + 5 presets, so the scene stays visible above it
+    // one bottom row: 8 tools + 5 presets, so the scene stays visible above it.
+    // The hint sits on a solid bar, so piled-up rubble can no longer bury it.
+    var hint = 'SPACE pause   •   R reset   •   U undo   •   G gravity ' + (gravityOn ? 'ON' : 'OFF') + (paused ? '   •   PAUSED' : '') + '   •   CLICK THE CATAPULT TO FIRE';
+    ctx.fillStyle = 'rgba(8,12,22,0.85)'; ctx.fillRect(0, H - 68, W, 20);
     ctx.fillStyle = COLORS.muted; ctx.font = '700 13px system-ui, sans-serif';
-    ctx.fillText('SPACE pause   •   R reset   •   G gravity ' + (gravityOn ? 'ON' : 'OFF') + (paused ? '   •   PAUSED' : '') + '   •   CLICK THE CATAPULT TO FIRE', 430, H - 58);
+    ctx.fillText(hint, 430, H - 58);
     for (var pi = 0; pi < PRESETS.length; pi++) {
       var pr = presetRect(pi);
       ctx.fillStyle = '#1d2a42'; ctx.fillRect(pr.x, pr.y, pr.w, pr.h);
@@ -592,8 +632,27 @@
     if (tool === 'ball') b = circle(x, y, 20 + rng() * 14, COLORS.ball);
     else if (tool === 'box') b = box(x, y, 46 + rng() * 30, 34 + rng() * 22, [COLORS.box, COLORS.box2, COLORS.box3][Math.floor(rng() * 3)]);
     else if (tool === 'wheel') b = circle(x, y, 26, COLORS.wheel);
-    if (b) { placed++; updateScore(); }
+    if (b) { placed++; undoStack.push(b); updateScore(); }
     return b;
+  }
+  // undo (U): take back the last thing the player placed. Removes the body
+  // and any beam/rope tied to it; a body already erased by hand is a no-op.
+  function removeBody(b) {
+    var i = bodies.indexOf(b);
+    if (i === -1) return false;
+    bodies.splice(i, 1);
+    for (var j = cons.length - 1; j >= 0; j--) {
+      if (cons[j].a === b || cons[j].b === b) cons.splice(j, 1);
+    }
+    var t = towerBlocks.indexOf(b); if (t !== -1) towerBlocks.splice(t, 1);
+    var p = bridgePlanks.indexOf(b); if (p !== -1) bridgePlanks.splice(p, 1);
+    var d = dominoes.indexOf(b); if (d !== -1) dominoes.splice(d, 1);
+    return true;
+  }
+  function undoLast() {
+    var b = undoStack.pop();
+    if (!b) return;
+    if (removeBody(b)) { placed = Math.max(0, placed - 1); updateScore(); }
   }
   canvas.addEventListener('pointerdown', function (e) {
     ensureAudio();
@@ -663,6 +722,7 @@
       if (r1 !== r2) { addCon(r1, r2, m1.x, m1.y, m2.x, m2.y, 'rope'); placed++; updateScore(); }
       ropeStart = null;
     }
+    if (dragBody) { dragBody.vx = 0; dragBody.vy = 0; }
     dragBody = null;
   });
   window.addEventListener('keydown', function (e) {
@@ -671,6 +731,7 @@
     else if (k === 'r') { buildBaseScene(); score = 0; booms = 0; snaps = 0; updateScore(); }
     else if (k === 'g') { gravityOn = !gravityOn; }
     else if (k === 'm') { muted = !muted; }
+    else if (k === 'u') { undoLast(); }
     else {
       for (var i = 0; i < TOOLS.length; i++) if (TOOLS[i].key === k) tool = TOOLS[i].id;
       if (k === 't') buildTower(300 + rng() * 500);
@@ -701,9 +762,11 @@
       explode(700, GROUND - 40);
       runSteps(420);
     } else if (name === 'end') {
-      // bridge collapse: tower stays up, bridge deck falls (distinct from play)
+      // TOTAL DEMOLITION: tower + bridge + dominoes all go down, the win
+      // banner shows (distinct from play, which is TOWER DOWN alone)
+      explode(330, GROUND - 60);
       explode(800, 500);
-      explode(950, 520);
+      explode(850, GROUND - 40);
       runSteps(420);
     } else { // catapult: fire it through the real trigger, rest stands
       if (catapults.length) fireCatapult(catapults[0]);

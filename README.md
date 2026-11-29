@@ -27,9 +27,12 @@ energy, collapse % and score).
 
 8 build tools (keys 1–8 or the bottom toolbar): **Ball, Box, Beam, Wheel,
 Rope, Bomb, Grab, Eraser**. 5 presets (buttons or keys T/B/C/D/W): **Tower,
-Bridge, Catapult, Domino, Wrecking ball**. Space pauses, R resets, G toggles
-gravity, M mutes.
+Bridge, Catapult, Domino, Wrecking ball**. Space pauses, R resets, U undoes
+the last placed piece, G toggles gravity, M mutes.
 
+- **Goal (v5): TOTAL DEMOLITION.** Knock down the tower AND the bridge AND
+  the domino row and the banner reads TOTAL DEMOLITION (+500 points). TOWER
+  DOWN alone (85% tower collapse) is only a step on the way.
 - **Catapult (v4): it really fires.** Click any part of the catapult — base,
   arm, or its ball — with a spawn tool and the arm swings up and throws the
   ball in an arc. Before v4 the arm was locked by two unbreakable beams, so
@@ -38,13 +41,20 @@ gravity, M mutes.
   blocks, so a couple of dropped boxes no longer flatten it (0% collapse,
   was 90%). A bomb or a wrecking ball still brings it down — 100% collapse
   earns the TOWER DOWN banner.
-- Score: placed × 10 + collapse% × 5 + booms × 25 + snaps × 15.
+- **Grab (v5): firm.** The dragged body's velocity is set toward the
+  mouse, so it tracks it instead of lagging behind — and it stops dead
+  on release instead of getting flung.
+- **HUD (v5):** the goal is in the title bar, the stat that counted placed
+  pieces is labelled PLACED (it used to say PARTS), and the hint line sits on
+  a solid bar so piled-up rubble can no longer bury it.
+- Score: placed × 10 + collapse% × 5 + booms × 25 + snaps × 15 + 500 for
+  TOTAL DEMOLITION.
 
 ## Screenshots
 
 `screenshots/` holds 4 shots (1280×720, byte-identical across runs):
-`1-start` (tower pristine), `2-play` (TOWER DOWN, 90% collapse),
-`3-end` (bridge collapse, tower stands), `4-catapult` (ball in flight after
+`1-towerdown` (TOWER DOWN, 90% collapse — the cover), `2-start` (tower
+pristine), `3-end` (TOTAL DEMOLITION), `4-catapult` (ball in flight after
 a real trigger pull).
 
 ## Verify
